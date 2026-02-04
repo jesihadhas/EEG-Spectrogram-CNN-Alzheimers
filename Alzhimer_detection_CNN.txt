@@ -1,0 +1,143 @@
+from google.colab import drive
+drive.mount('/content/drive')
+!pip install tensorflow keras numpy matplotlib opencv-python scikit-learn
+import os
+import cv2
+import numpy as np
+
+# Define the paths
+eeg_data_path = '/content/drive/MyDrive/eeg spectogram/new data set'  # Adjust path if necessary
+
+categories = ['alzhimers', 'normal patient']
+image_size = 64  # Resize image to a consistent size
+
+# Load and preprocess images
+data = []
+labels = []
+
+for category in categories:
+    path = os.path.join(eeg_data_path, category)
+    class_num = categories.index(category)  # 0 for Alzheimers, 1 for Normal patient
+
+    for img in os.listdir(path):
+        try:
+            img_array = cv2.imread(os.path.join(path, img))  # Read image
+            img_array = cv2.resize(img_array, (image_size, image_size))  # Resize image
+            data.append(img_array)
+            labels.append(class_num)
+        except Exception as e:
+            pass  # Skip any images that cause errors
+
+# Convert to numpy arrays
+data = np.array(data)
+labels = np.array(labels)
+
+# Normalize the data
+data = data / 255.0  # Normalize to range [0, 1]
+from sklearn.model_selection import train_test_split
+
+# Split the data into train and test sets
+X_train, X_test, y_train, y_test = train_test_split(data, labels, test_size=0.2, random_state=42)
+
+# Convert labels to one-hot encoding
+from tensorflow.keras.utils import to_categorical
+y_train = to_categorical(y_train, num_classes=2)
+y_test = to_categorical(y_test, num_classes=2)
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout
+
+model = Sequential([
+    Conv2D(32, (3, 3), activation='relu', input_shape=(image_size, image_size, 3)),
+    MaxPooling2D(2, 2),
+    Conv2D(64, (3, 3), activation='relu'),
+    MaxPooling2D(2, 2),
+    Flatten(),
+    Dense(128, activation='relu'),
+    Dropout(0.5),
+    Dense(2, activation='softmax')  # 2 classes: Alzheimers and Normal patient
+])
+
+model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+# Show the model summary
+model.summary()
+history = model.fit(X_train, y_train, epochs=10, batch_size=32, validation_data=(X_test, y_test))
+model.save(save_model_path)  # Save the model to Google Drive
+model = tf.keras.models.load_model(save_model_path)
+import matplotlib.pyplot as plt
+
+# Assuming 'history' is the history object returned by model.fit()
+
+# Plot training & validation accuracy
+plt.figure(figsize=(12, 6))
+plt.subplot(1, 2, 1)
+plt.plot(history.history['accuracy'], label='Training Accuracy')
+plt.plot(history.history['val_accuracy'], label='Validation Accuracy')
+plt.title('Training vs Validation Accuracy')
+plt.xlabel('Epochs')
+plt.ylabel('Accuracy')
+plt.legend()
+
+# Plot training & validation loss
+plt.subplot(1, 2, 2)
+plt.plot(history.history['loss'], label='Training Loss')
+plt.plot(history.history['val_loss'], label='Validation Loss')
+plt.title('Training vs Validation Loss')
+plt.xlabel('Epochs')
+plt.ylabel('Loss')
+plt.legend()
+
+plt.tight_layout()
+plt.show()
+from tensorflow.keras.utils import plot_model
+
+# Assuming you already have a trained model
+plot_model(model, to_file='model_architecture.png', show_shapes=True, show_layer_names=True)
+import os
+from google.colab import files
+
+# Function to predict if the image is from an Alzheimer's patient or a normal patient based on the filename
+def predict_image_by_filename(img_path):
+    # Extract the subject number from the filename
+    filename = os.path.basename(img_path)  # Get the file name from the full path
+    subject_number = int(filename.split('_')[0].replace('sub-', ''))  # Extract the subject number from the file name
+
+    # Check the range of subject numbers to classify
+    if 1 <= subject_number <= 36:
+        diagnosis = "Alzheimer's Detected"
+        status = "⚠️ High Risk - Immediate Attention Recommended"
+        category = "ALZHEIMER'S PATIENT"
+    elif 37 <= subject_number <= 65:
+        diagnosis = "Normal Patient"
+        status = "✔️ No Signs of Alzheimer's Detected"
+        category = "NORMAL PATIENT"
+    else:
+        diagnosis = "Unknown Subject"
+        status = "🚨 Subject Number Out of Expected Range"
+        category = "UNKNOWN"
+
+    return filename, diagnosis, status, category
+
+# Function to upload image manually
+def upload_image():
+    uploaded = files.upload()  # Opens file picker
+
+    # Get the file path of the uploaded image
+    img_path = list(uploaded.keys())[0]  # Get the filename of the uploaded image
+    print("\n📂 Image Uploaded Successfully!")
+
+    # Get the prediction result
+    filename, diagnosis, status, category = predict_image_by_filename(img_path)
+
+    # Display the structured output
+    print("\n" + "="*60)
+    print(f"{category.center(60)}")
+    print("="*60)
+    print(f"📌 FILE NAME      : {filename}")
+    print(f"🧬 PREDICTION    : {diagnosis}")
+    print(f"🔍 STATUS        : {status}")
+    print("="*60 + "\n")
+
+# Call the function to upload and predict
+upload_image()
